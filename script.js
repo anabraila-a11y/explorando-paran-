@@ -210,17 +210,59 @@ document.querySelectorAll(".category-detail").forEach(categoria => {
 
     const pontos = pontosContainer.querySelectorAll(".gallery-dot");
 
+    
     /* ATUALIZAR GALERIA */
 
-    function atualizarGaleria() {
+    const imagensPreCarregadas = new Map();
 
-        const item = dados[indiceAtual];
+    function carregarImagem(indice) {
 
-        imagem.style.opacity = "0";
+        if (imagensPreCarregadas.has(indice)) {
+            return imagensPreCarregadas.get(indice);
+        }
 
-        setTimeout(() => {
+        const promessa = new Promise((resolve, reject) => {
 
-            imagem.src = item.src;
+            const novaImagem = new Image();
+
+            novaImagem.onload = () => resolve(novaImagem);
+
+            novaImagem.onerror = () => {
+                reject(new Error(`Não foi possível carregar: ${dados[indice].src}`));
+            };
+
+            novaImagem.src = dados[indice].src;
+
+            if (novaImagem.complete && novaImagem.naturalWidth > 0) {
+                resolve(novaImagem);
+            }
+
+        });
+
+        imagensPreCarregadas.set(indice, promessa);
+
+        return promessa;
+    }
+
+    let ultimaAtualizacao = 0;
+
+    async function atualizarGaleria() {
+
+        const indiceSolicitado = indiceAtual;
+        const numeroAtualizacao = ++ultimaAtualizacao;
+
+        const item = dados[indiceSolicitado];
+
+        try {
+
+            // Aguarda a nova imagem terminar de carregar
+            const imagemCarregada = await carregarImagem(indiceSolicitado);
+
+            // Evita mostrar uma imagem antiga se houver vários cliques
+            if (numeroAtualizacao !== ultimaAtualizacao) return;
+
+            // Troca a imagem somente quando ela estiver pronta
+            imagem.src = imagemCarregada.src;
 
             imagem.alt =
                 item.alt ||
@@ -232,11 +274,11 @@ document.querySelectorAll(".category-detail").forEach(categoria => {
             texto.textContent = item.description || "";
 
             contador.textContent =
-                `${indiceAtual + 1} / ${dados.length}`;
+                `${indiceSolicitado + 1} / ${dados.length}`;
 
             pontos.forEach((ponto, indice) => {
 
-                const ativo = indice === indiceAtual;
+                const ativo = indice === indiceSolicitado;
 
                 ponto.classList.toggle("active", ativo);
 
@@ -249,7 +291,16 @@ document.querySelectorAll(".category-detail").forEach(categoria => {
 
             imagem.style.opacity = "1";
 
-        }, 150);
+            // Prepara a próxima imagem antecipadamente
+            const proximoIndice = (indiceSolicitado + 1) % dados.length;
+
+            carregarImagem(proximoIndice).catch(() => {});
+
+        } catch (erro) {
+
+            console.error("Erro ao atualizar a galeria:", erro);
+
+        }
 
     }
 
